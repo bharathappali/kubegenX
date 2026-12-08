@@ -62,6 +62,13 @@ The export button on the status page opens the rail. Nothing is served until you
 
 One Thanos export per dataset. Pick **Start** or **End**, then a time. The other edge is the full generated duration away, shown under the field in UTC. Effort here sizes conversion workers (2 CPU and 4Gi each, no limit), which is separate from the effort used to generate the dataset.
 
+**Aggregation** on this tab is optional and separate from the Aggregation API tab:
+
+| Choice | Blocks contain |
+|---|---|
+| **None** (default) | Raw counters and recording rules (classic Thanos). |
+| `5m` / `10m` / `15m` / `30m` / `1h` / `2h` / `4h` / `6h` / `12h` | Point-in-time gauges only: `cpu_usage`, `memory_usage`, `namespace_*`, `accelerator_*`, each with a `stat` label (`avg`/`min`/`max`/`sum`). One sample per aggregation window. |
+
 **Create** stores the export in phase `Configured`. **Serve** queues the conversion.
 
 | Phase | Meaning |
@@ -75,7 +82,7 @@ One Thanos export per dataset. Pick **Start** or **End**, then a time. The other
 When the phase is `Serving`, the rail shows:
 
 - **Thanos**, the origin of the query route, for example `https://kgx-ex-demo-query-kube-gen-x.apps.example.com`.
-- **Try these**, three PromQL links (pods, CPU, and memory by namespace) already aimed at the export window.
+- **Try these**, three PromQL links already aimed at the export window (raw rate/counter queries when Aggregation is None; `cpu_usage{stat="avg"}`-style queries when Aggregation is set). The card also shows the aggregation interval next to the phase when set.
 
 If the phase is `Serving` and the address line still says the route is not ready, wait a moment and let the rail refresh. The controller polls the route host before it records the URL.
 
@@ -83,7 +90,7 @@ Deleting the export removes the Thanos deployment and the blocks. The dataset st
 
 ### Aggregation API
 
-A dataset can have many of these. The form adds an interval: a whole number of minutes, hours, or days, longer than the data interval and an exact multiple of it. A 15-second dataset can use `15m`, `1h`, or `1d`. It cannot use `10m` or `7s`.
+On-demand JSON rollups over Parquet (not TSDB). Separate from Thanos aggregation blocks above. A dataset can have many of these. The form adds an interval: a whole number of minutes, hours, or days, longer than the data interval and an exact multiple of it. A 15-second dataset can use `15m`, `1h`, or `1d`. It cannot use `7s`.
 
 **Create** returns a session id such as `g3k1p0q9abcd`. **Serve** builds the buckets. The card shows `Configured` until you serve, then `Queued`, `Building`, and `Serving`.
 

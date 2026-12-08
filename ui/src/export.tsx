@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Group, Modal, NumberInput, Progress, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Group, Modal, NumberInput, Progress, SegmentedControl, Select, Stack, Text, TextInput } from "@mantine/core";
 import { api, type ExportItem, type Layout } from "./api";
 import { EffortField } from "./effort";
 import { Icon, IconButton } from "./icons";
@@ -11,6 +11,25 @@ const SAMPLE_QUERIES = [
   { title: "Pods by namespace", expr: "count by (namespace) (kube_pod_info)" },
   { title: "CPU by namespace", expr: "sum by (namespace) (rate(container_cpu_usage_seconds_total[5m]))" },
   { title: "Memory by namespace", expr: "sum by (namespace) (container_memory_working_set_bytes)" },
+];
+
+const AGG_SAMPLE_QUERIES = [
+  { title: "CPU usage by namespace", expr: 'sum by (namespace) (cpu_usage{stat="avg"})' },
+  { title: "Memory usage by namespace", expr: 'sum by (namespace) (memory_usage{stat="avg"})' },
+  { title: "Namespace CPU usage", expr: 'sum by (namespace) (namespace_cpu_usage{stat="avg"})' },
+];
+
+const THANOS_AGG_INTERVALS = [
+  { label: "None", value: "none" },
+  { label: "5m", value: "5m" },
+  { label: "10m", value: "10m" },
+  { label: "15m", value: "15m" },
+  { label: "30m", value: "30m" },
+  { label: "1h", value: "1h" },
+  { label: "2h", value: "2h" },
+  { label: "4h", value: "4h" },
+  { label: "6h", value: "6h" },
+  { label: "12h", value: "12h" },
 ];
 
 function pad(n: number): string {
@@ -205,6 +224,7 @@ export function ExportRail({ dataset, onNotice }: { dataset: string; onNotice: (
   const [when, setWhen] = useState("");
   const [amount, setAmount] = useState<number | string>(15);
   const [unit, setUnit] = useState("m");
+  const [thanosAgg, setThanosAgg] = useState("none");
   const [drop, setDrop] = useState<ExportItem | null>(null);
   const [note, setNote] = useState("");
 
@@ -286,7 +306,7 @@ export function ExportRail({ dataset, onNotice }: { dataset: string; onNotice: (
           type: tab === "agg" ? "generic" : "thanos",
           anchor: edge,
           time: chosen.toISOString(),
-          interval: tab === "agg" ? `${amount}${unit}` : "",
+          interval: tab === "agg" ? `${amount}${unit}` : (thanosAgg === "none" ? "" : thanosAgg),
           effort,
         }),
       });
@@ -328,7 +348,7 @@ export function ExportRail({ dataset, onNotice }: { dataset: string; onNotice: (
     return (
       <div className="export-row">
         <div className="session-head">
-          <p><b>{thanos.phase}</b>{pct != null ? ` · ${pct.toFixed(2)}%` : ""}</p>
+          <p><b>{thanos.phase}</b>{thanos.interval ? ` · ${thanos.interval}` : ""}{pct != null ? ` · ${pct.toFixed(2)}%` : ""}</p>
           <IconButton label="Delete export" onClick={() => setDrop(thanos)}><Icon name="trash" /></IconButton>
         </div>
         {pct != null ? <Progress value={pct} color="mint" size="md" radius="xl" animated={thanos.phase === "Building" || compacting} /> : null}
@@ -349,7 +369,7 @@ export function ExportRail({ dataset, onNotice }: { dataset: string; onNotice: (
         {host && start && end ? (
           <div className="sample-queries">
             <p>Try these</p>
-            {SAMPLE_QUERIES.map((q) => (
+            {(thanos.interval ? AGG_SAMPLE_QUERIES : SAMPLE_QUERIES).map((q) => (
               <CopyLine key={q.expr} label={q.title} value={queryLink(thanos.url || "", start, end, q.expr)} />
             ))}
           </div>
@@ -381,13 +401,27 @@ export function ExportRail({ dataset, onNotice }: { dataset: string; onNotice: (
             {tab === "thanos" ? <EffortField value={effort} onChange={setEffort} /> : null}
             <TextInput label={edge === "end" ? "End" : "Start"} type="datetime-local" value={when} onChange={(e) => setWhen(e.currentTarget.value)} />
             {other ? <Text size="sm">{edge === "end" ? "Start" : "End"} {plain(other)} UTC. The window is the full generated duration.</Text> : null}
+            {tab === "thanos" ? (
+              <>
+                <Select
+                  label="Aggregation"
+                  data={THANOS_AGG_INTERVALS}
+                  value={thanosAgg}
+                  onChange={(v) => setThanosAgg(v || "none")}
+                  allowDeselect={false}
+                />
+                <Text size="sm">{thanosAgg === "none"
+                  ? "None keeps raw counters and recording rules (classic Thanos)."
+                  : `Blocks store point-in-time gauges rolled up every ${thanosAgg} (cpu_usage, memory_usage, namespace_*, accelerator_*, each with a stat label).`}</Text>
+              </>
+            ) : null}
             {tab === "agg" ? (
               <>
                 <Group align="flex-end" grow>
                   <NumberInput label="Aggregation" min={1} allowDecimal={false} value={amount} onChange={setAmount} />
                   <SegmentedControl value={unit} onChange={setUnit} data={[{ label: "min", value: "m" }, { label: "hours", value: "h" }, { label: "days", value: "d" }]} />
                 </Group>
-                <Text size="sm">A whole number of minutes, hours, or days. It has to be longer than the data step and an exact multiple of it. The session is removed after 24 hours.</Text>
+                <Text size="sm">A whole number of minutes, hours, or days. It has to be longer than the data step and an exact multiple of it. The session is removed after 24 hours. Separate from Thanos aggregation blocks.</Text>
               </>
             ) : null}
             <Group>

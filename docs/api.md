@@ -152,7 +152,7 @@ curl -sS -X POST "$BASE/api/v1/exports" \
 | `anchor` | `start` or `end`. Empty means `start`. |
 | `time` | RFC3339 instant for that edge. The other edge is one dataset duration away. |
 | `effort` | Conversion workers. Empty means `xhigh`. |
-| `interval` | Required for `generic`. Leave empty for Thanos. |
+| `interval` | Required for `generic` (any multiple of the data step). For Thanos: empty/`none` = raw counters; or one of `5m`,`10m`,`15m`,`30m`,`1h`,`2h`,`4h`,`6h`,`12h` for aggregation TSDB gauges. |
 
 A dataset can have one Thanos export. The export name is the dataset name. A second one returns `409` with `dataset already has a Thanos export`.
 

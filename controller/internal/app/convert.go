@@ -61,7 +61,7 @@ func (a *App) runConverters(ctx context.Context, cm *corev1.ConfigMap, name, dsN
 	}
 	workers := a.sizeWorkers(ctx, effort, spec.Workers{CPU: converterCPU, Memory: converterMem})
 	slog.Info("export converters", "name", name, "blocks", len(jobs), "workers", workers.Count, "cpu", workers.CPU, "memory", workers.Memory, "effort", effort)
-	if err := a.ensureConverterJob(cm, name, dsName, start, workers); err != nil {
+	if err := a.ensureConverterJob(cm, name, dsName, start, workers, ex.Interval); err != nil {
 		slogErr("converter job", err)
 		_ = a.Store.TouchExport(name, "Failed", 0, prog.Total, 0, "", started)
 		a.writeStatus(cm, name, map[string]any{"phase": "Failed", "error": err.Error()})
@@ -129,7 +129,7 @@ func (a *App) datasetsBusy() bool {
 	return busy
 }
 
-func (a *App) ensureConverterJob(parent *corev1.ConfigMap, exportName, dataset string, start time.Time, w spec.Workers) error {
+func (a *App) ensureConverterJob(parent *corev1.ConfigMap, exportName, dataset string, start time.Time, w spec.Workers, interval string) error {
 	name := converterJobName(exportName)
 	c, cancel := ctx()
 	defer cancel()
@@ -182,6 +182,7 @@ func (a *App) ensureConverterJob(parent *corev1.ConfigMap, exportName, dataset s
 							{Name: "KUBEGENX_DATA", Value: "/data"},
 							{Name: "KUBEGENX_SCRATCH", Value: "/scratch"},
 							{Name: "KUBEGENX_START", Value: start.UTC().Format(time.RFC3339)},
+							{Name: "KUBEGENX_INTERVAL", Value: interval},
 						},
 						Resources:       res(w.CPU, w.Memory),
 						SecurityContext: containerSC(),

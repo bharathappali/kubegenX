@@ -134,7 +134,7 @@ func main() {
 				ID: b.ID, Chunk: b.Chunk, Index: b.Index,
 				WlLo: b.WlLo, WlHi: b.WlHi, StepLo: b.StepLo, StepHi: b.StepHi, EmitNS: b.EmitNS,
 			}
-			sz, err := export.ConvertBlock(ctx, &plan, datasetDir, scratch, exportName, dest, origin, labels, job)
+			sz, err := export.ConvertBlock(ctx, &plan, datasetDir, scratch, exportName, dest, origin, labels, job, os.Getenv("KUBEGENX_INTERVAL"))
 			if err != nil {
 				slog.Error("block", "id", b.ID, "err", err)
 				post(client, fmt.Sprintf("%s/api/v1/exports/%s/blocks/%s/fail", base, exportName, b.ID), map[string]any{

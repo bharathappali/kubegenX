@@ -1,8 +1,11 @@
 VERSION ?= v0.1.1
 REG ?= quay.io/bharathappali/kube-gen-x
 PLATFORMS ?= linux/amd64,linux/arm64
+# Used by deploy-test / undeploy-test (see docs/multi-instance.md).
+TAG ?= $(VERSION)
+INSTANCE ?= test
 
-.PHONY: build test images push deploy e2e undeploy ui
+.PHONY: build test images push deploy deploy-test e2e undeploy undeploy-test ui
 
 build: ui
 	rm -f bin/controller bin/tools worker/target/release/worker
@@ -37,8 +40,14 @@ push:
 deploy:
 	hack/deploy.sh
 
+deploy-test:
+	hack/deploy.sh --instance $(INSTANCE) --tag $(TAG)
+
 e2e:
 	hack/e2e.sh
 
 undeploy:
 	hack/undeploy.sh
+
+undeploy-test:
+	hack/undeploy.sh --instance $(INSTANCE)

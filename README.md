@@ -42,5 +42,6 @@ Open `https://<host>`. The same host is the API base in the guides below.
 - [Using the UI](docs/ui.md) covers creating a dataset, reading progress, and copying serve URLs.
 - [Scripting with the API](docs/api.md) covers the same flow from curl, including how to tell that generation is finished and where the URLs are.
 - [Adding a metric](docs/adding-a-metric.md) lists every place a new series has to land, from the sample kernel through Parquet, Thanos, and the aggregation API.
+- [Multiple instances](docs/multi-instance.md) covers running a parallel `kube-gen-x-test` stack (separate NS, PVC/PV, S3 prefix) without touching prod.
 - [Implementation notes](docs/IMPLEMENTATION_NOTES.md) records how this install differs from the original design on the current cluster.
 - [Design walkthrough](docs/workflow.html) is the picture of “generate once, move the calendar.” A few serving details there are ahead of the code: blocks are 2 hours, a dataset has one Thanos export, and aggregation sessions are precomputed JSON with a 24-hour life.

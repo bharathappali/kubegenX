@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bharathappali/kubegenx/internal/aggregate"
+	"github.com/bharathappali/kubegenx/internal/export/aggmetrics"
 	"github.com/bharathappali/kubegenx/internal/planner"
 	"github.com/bharathappali/kubegenx/internal/spec"
 	"github.com/bharathappali/kubegenx/internal/store"
@@ -373,6 +374,7 @@ func (a *App) createExport(w http.ResponseWriter, r *http.Request) {
 	}
 	name := body.Dataset
 	sessionID := ""
+	step := time.Duration(plan.StepSeconds) * time.Second
 	if body.Type == "thanos" {
 		for _, row := range existing {
 			if row.Dataset == body.Dataset && (row.Type == "" || row.Type == "thanos") {
@@ -384,8 +386,14 @@ func (a *App) createExport(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "invalid name")
 			return
 		}
+		body.Interval = aggmetrics.NormalizeInterval(body.Interval)
+		if body.Interval != "" {
+			if _, err := aggmetrics.ParseFixedInterval(body.Interval, step); err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+		}
 	} else {
-		step := time.Duration(plan.StepSeconds) * time.Second
 		if _, err := aggregate.ParseInterval(body.Interval, step); err != nil {
 			writeErr(w, 400, err.Error())
 			return
@@ -416,7 +424,7 @@ func (a *App) createExport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 201, map[string]any{"name": name, "sessionId": sessionID, "startTime": ex.StartTime, "endTime": ex.EndTime, "type": body.Type})
+	writeJSON(w, 201, map[string]any{"name": name, "sessionId": sessionID, "startTime": ex.StartTime, "endTime": ex.EndTime, "type": body.Type, "interval": body.Interval})
 }
 
 func newSessionID() string {

@@ -45,6 +45,10 @@ kube-state-metrics is this kind. Nothing in `feature=ksm` is written. `builder.k
 
 Add that kind of series only in `tsdb.go`, plus a test in `tsdb_window_test.go`. Skip the worker, the Parquet struct, `ExpectedFiles`, and `buckets.go` unless the aggregation API should also return it. The template field `features` lists `cpu`, `memory`, `gpu`, and `ksm` as a description; generation does not switch files on or off from that list.
 
+## Thanos aggregation TSDB (separate path)
+
+When a Thanos export sets a fixed `interval` (`5m`…`12h`), converters call `writeAggBlock` in `agg_tsdb.go` instead of `writeBlock`. Names and the interval allowlist live in `export/aggmetrics`. Those blocks hold only point-in-time gauges with a `stat` label. Do not fold new agg series into raw `writeBlock`, and do not route them through the Aggregation API session handlers.
+
 ## What you do not change
 
 - The HTTP routes. Progress, serve, and the session URLs are metric-agnostic.
