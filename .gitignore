@@ -6,3 +6,4 @@ worker/target/
 .DS_Store
 __pycache__/
 report.txt
+samples/
