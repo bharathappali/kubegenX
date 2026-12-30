@@ -43,8 +43,8 @@ func main() {
 	ns := env("POD_NAMESPACE", "kube-gen-x")
 	httpAddr := env("HTTP_ADDR", ":8080")
 	grpcAddr := env("GRPC_ADDR", ":9091")
-	workerImage := env("KUBEGENX_WORKER_IMAGE", "quay.io/bharathappali/kube-gen-x:worker-v0.1.0")
-	converterImage := env("KUBEGENX_CONVERTER_IMAGE", "quay.io/bharathappali/kube-gen-x:converter-v0.1.0")
+	workerImage := env("KUBEGENX_WORKER_IMAGE", "quay.io/bharathappali/kube-gen-x:worker-v0.1.4-devfixes")
+	converterImage := env("KUBEGENX_CONVERTER_IMAGE", "quay.io/bharathappali/kube-gen-x:converter-v0.1.4-devfixes")
 	thanosImage := env("KUBEGENX_THANOS_IMAGE", "quay.io/thanos/thanos:v0.42.4")
 
 	st, err := store.Open(state)

@@ -4,11 +4,11 @@ These are the places v1 differs from `instruct/design.md` so the workload can ru
 
 ## Volumes
 
-- `kubegenx-data` is a static 750Gi RWX PV on the existing S3 bucket, prefix `kubegenx/`, reclaim Retain. `deploy.sh` creates it. The controller never creates PVs or PVCs. The pre-existing `s3-volume-pvc` is not modified.
+- `kubegenx-data` is a static 1500Gi RWX PV on the existing S3 bucket, prefix `kubegenx2/` for prod, reclaim Retain. `deploy.sh` creates it. The controller never creates PVs or PVCs. The pre-existing `s3-volume-pvc` is not modified. A parallel instance uses prefix `kubegenx-<instance>/` (for example `kubegenx-test/`).
 - Mountpoint cannot fcntl-lock, mmap, or rename in place. Controller SQLite (WAL) and temp files live on a second install-time 10Gi RWO PVC `kubegenx-state` (`gp3-csi`), mounted at `/var/lib/kubegenx`.
 - TSDB blocks are written with Prometheus `BlockWriter` on an `emptyDir` (`/scratch`, `TMPDIR=/scratch`) and copied as complete files to `/data/exports/<dataset>/<export>/tsdb/<ULID>/`. Thanos store mounts that prefix read-only. Its index-header cache is an `emptyDir`.
 - Startup still runs a flock self-test on `kubegenx-data`. When the lock or the directory create fails, the log records `scratchMode=always`. Export always uses the scratch path.
-- Mount options add `allow-other`, `file-mode 0666`, and `dir-mode 0777` so the restricted-v2 UID can write through Mountpoint. `prefix kubegenx/` isolates this PV from the bucket's other claim.
+- Mount options add `allow-other`, `file-mode 0666`, and `dir-mode 0777` so the restricted-v2 UID can write through Mountpoint. `prefix kubegenx2/` isolates the prod PV from the bucket's other claim. Instance installs use `kubegenx-<instance>/`.
 - Mountpoint rejects `O_TRUNC` on an object that already exists (`operation not permitted`). Deleting the PV does not delete the bucket prefix. `hack/deploy.sh --clean-on-start` runs a tools pod that removes `/data/datasets` and `/data/exports`. A plain `hack/deploy.sh` leaves those directories in place.
 
 ## Generation
@@ -27,3 +27,21 @@ These are the places v1 differs from `instruct/design.md` so the workload can ru
 - Cleanup of dataset and export files is `os.RemoveAll` in the controller. The `tools` image is still built and published for `rm`, `du`, and `selftest`.
 - The controller Route sets `haproxy.router.openshift.io/timeout=180s`. A Kruize results page reads the dataset Parquet through Mountpoint, and the default 30s router timeout returns 504 before that read finishes.
 - Worker and controller container user IDs are the namespace SCC range injected at deploy time. Images themselves are built as uid 65532.
+
+## Aggregation API
+
+The old `/api/v1/datasets/{ds}/exporters/kruize/sessions` routes are gone. A session is a `generic` export: `POST /api/v1/exports` with `type=generic` and an `interval`, then `POST /api/v1/exports/{sessionId}/serve`. While that export is `Serving`, the controller answers:
+
+- `GET /api/v1/datasets/{ds}/sessions/{id}/namespaces`
+- `GET /api/v1/datasets/{ds}/sessions/{id}/namespaces/{ns}/workloads`
+- `GET /api/v1/datasets/{ds}/sessions/{id}/results`
+
+`DELETE /api/v1/datasets/{ds}/parquet` still returns `409` `KruizeSessionsDependOnParquet` while a live session needs the samples. The guard now treats a `generic` export that still exists and is inside its 24-hour life as that live session. The legacy `sessions` table is unchanged and is still consulted.
+
+## Dev-fixes v1
+
+- Default image tag is `v0.1.4-devfixes` in the Makefile, `hack/images.sh`, both deploy manifests, the wipe-pod tools image, and the controller image fallbacks. `hack/check-tags.sh` fails if those defaults disagree. `hack/deploy.sh --tag` also sets the tools image.
+- The worker image is a multi-stage build. `docker/worker.Dockerfile` installs `protoc`, cross-compiles a musl static binary for the target arch with `cargo-zigbuild` on the builder's native architecture, and copies it into distroless. It does not copy `bin/worker-*`. Native `linux/amd64` rustc under qemu on an arm64 builder segfaulted, so the image does not emulate the Rust compile.
+- `make images`, `make push`, and `hack/images.sh` build and push controller, converter, worker, and tools. `SKIP_PUSH=1` still builds without publishing.
+- `hack/e2e.sh` accepts `--instance` and exercises generic sessions, raw Thanos, aggregated Thanos, and the parquet delete guard.
+- `hack/rerun.sh` accepts the same deploy flags and passes `--instance` through undeploy, deploy, e2e, and the cleanup trap. A rerun with no instance prints that it will wipe prod `kube-gen-x` and refuses unless `KUBEGENX_ALLOW_PROD=1`.

@@ -16,31 +16,32 @@ PVC **claim** names stay `kubegenx-data` / `kubegenx-state` inside every namespa
 ## Build images for a test stack
 
 ```bash
-make images VERSION=v0.1.3-aggtest
-# or: hack/images.sh with VERSION=v0.1.3-aggtest
+make images VERSION=v0.1.4-devfixes
+# or: hack/images.sh with VERSION=v0.1.4-devfixes
 ```
 
-Push if your registry needs it (`make push` / `hack/images.sh`).
+`make images`, `make push`, and `hack/images.sh` all build and push controller, converter, worker, and tools. Set `SKIP_PUSH=1` to build without publishing.
 
 ## Deploy an isolated test instance (S3)
 
 ```bash
 hack/deploy.sh --instance test --volume s3 \
-  --controller-image quay.io/bharathappali/kube-gen-x:controller-v0.1.3-aggtest \
-  --converter-image quay.io/bharathappali/kube-gen-x:converter-v0.1.3-aggtest \
-  --worker-image quay.io/bharathappali/kube-gen-x:worker-v0.1.1
+  --controller-image quay.io/bharathappali/kube-gen-x:controller-v0.1.4-devfixes \
+  --converter-image quay.io/bharathappali/kube-gen-x:converter-v0.1.4-devfixes \
+  --worker-image quay.io/bharathappali/kube-gen-x:worker-v0.1.4-devfixes
 ```
 
-Shorthand when all three tags share a version:
+Shorthand when the component tags share a version:
 
 ```bash
-hack/deploy.sh --instance test --tag v0.1.3-aggtest
+hack/deploy.sh --instance test --tag v0.1.4-devfixes
 ```
 
 Makefile:
 
 ```bash
-make deploy-test TAG=v0.1.3-aggtest
+make deploy-test TAG=v0.1.4-devfixes
+make rerun-test TAG=v0.1.4-devfixes
 ```
 
 `--clean-on-start` wipes only that instance’s data volume prefix.
@@ -76,7 +77,7 @@ This deletes `kube-gen-x-test`, ClusterRoleBinding `kubegenx-controller-capacity
 `--instance` accepts any DNS label, not only `test`:
 
 ```bash
-hack/deploy.sh --instance staging --tag v0.1.3-aggtest
+hack/deploy.sh --instance staging --tag v0.1.4-devfixes
 # → namespace kube-gen-x-staging, PV kubegenx-data-staging, prefix kubegenx-staging/
 ```
 
@@ -85,7 +86,7 @@ For S3, the named `test` instance also uses the kustomize overlay at [`deploy/ov
 ## Node-local
 
 ```bash
-hack/deploy.sh --instance test --volume node-local --node <worker> --tag v0.1.3-aggtest
+hack/deploy.sh --instance test --volume node-local --node <worker> --tag v0.1.4-devfixes
 ```
 
 Uses paths `/mnt/kubegenx-test` and `/mnt/kubegenx-state-test`, PVs `kubegenx-data-test` / `kubegenx-state-test`, and SCC `kubegenx-shared-test` bound to the test namespace service accounts.

@@ -295,18 +295,53 @@ func (a *App) deleteDataset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 202, map[string]any{"deleted": r.PathValue("ds")})
 }
 
+func (a *App) parquetSessionIDs(dataset string) ([]string, error) {
+	live, err := a.Store.LiveSessions(dataset)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	seen := map[string]bool{}
+	for _, s := range live {
+		if s.ID == "" || seen[s.ID] {
+			continue
+		}
+		seen[s.ID] = true
+		ids = append(ids, s.ID)
+	}
+	rows, err := a.Store.ListExports()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().Unix()
+	for _, row := range rows {
+		if row.Dataset != dataset || row.Type != "generic" {
+			continue
+		}
+		if row.CreatedAt > 0 && now >= row.CreatedAt+86400 {
+			continue
+		}
+		id := row.SessionID
+		if id == "" {
+			id = row.Name
+		}
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
 func (a *App) deleteParquet(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("ds")
-	live, err := a.Store.LiveSessions(name)
+	ids, err := a.parquetSessionIDs(name)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if len(live) > 0 {
-		ids := []string{}
-		for _, s := range live {
-			ids = append(ids, s.ID)
-		}
+	if len(ids) > 0 {
 		writeJSON(w, 409, map[string]any{"reason": "KruizeSessionsDependOnParquet", "sessions": ids})
 		return
 	}

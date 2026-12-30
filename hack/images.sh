@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Multi-arch images to quay.io/bharathappali/kube-gen-x.
 # Uses docker buildx when it exists, otherwise podman manifests.
+# SKIP_PUSH=1 builds without publishing.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 REG="${REG:-quay.io/bharathappali/kube-gen-x}"
-VER="${VERSION:-v0.1.1}"
+VER="${VERSION:-v0.1.4-devfixes}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 
-# The image Dockerfiles copy bin/<name>-<arch>. Compile those from this tree
-# so a pushed tag is not an older binary left in bin/.
+# The Go image Dockerfiles copy bin/<name>-<arch>. Compile those from this tree
+# so a pushed tag is not an older binary left in bin/. The worker image builds
+# itself inside docker/worker.Dockerfile.
 compile_go() {
   local name="$1" pkg="$2" platform arch
   IFS=',' read -r -a archs <<< "$PLATFORMS"
@@ -33,8 +35,12 @@ compile_go tools ./cmd/tools
 push_one() {
   local name="$1" file="$2"
   if docker buildx version >/dev/null 2>&1; then
+    local extra=(--push)
+    if [[ "${SKIP_PUSH:-}" == "1" ]]; then
+      extra=(--load=false)
+    fi
     docker buildx build --platform "$PLATFORMS" -f "$file" \
-      -t "${REG}:${name}-${VER}" -t "${REG}:${name}-latest" --push .
+      -t "${REG}:${name}-${VER}" -t "${REG}:${name}-latest" "${extra[@]}" .
     return
   fi
   local manifest="kgx-${name}"

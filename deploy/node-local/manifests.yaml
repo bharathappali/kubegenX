@@ -173,7 +173,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: controller
-          image: quay.io/bharathappali/kube-gen-x:controller-v0.1.3-daycompact
+          image: quay.io/bharathappali/kube-gen-x:controller-v0.1.4-devfixes
           imagePullPolicy: Always
           env:
             - name: POD_NAMESPACE
@@ -191,9 +191,9 @@ spec:
             - name: GOMEMLIMIT
               value: 7GiB
             - name: KUBEGENX_WORKER_IMAGE
-              value: quay.io/bharathappali/kube-gen-x:worker-v0.1.1
+              value: quay.io/bharathappali/kube-gen-x:worker-v0.1.4-devfixes
             - name: KUBEGENX_CONVERTER_IMAGE
-              value: quay.io/bharathappali/kube-gen-x:converter-v0.1.3-daycompact
+              value: quay.io/bharathappali/kube-gen-x:converter-v0.1.4-devfixes
             - name: KUBEGENX_THANOS_IMAGE
               value: quay.io/thanos/thanos:v0.42.4
             - name: KUBEGENX_POD_UID

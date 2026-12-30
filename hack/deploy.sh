@@ -13,7 +13,9 @@ INSTANCE=""
 CONTROLLER_IMAGE=""
 WORKER_IMAGE=""
 CONVERTER_IMAGE=""
+TOOLS_IMAGE=""
 REG="${REG:-quay.io/bharathappali/kube-gen-x}"
+VERSION="${VERSION:-v0.1.4-devfixes}"
 
 usage() {
   cat <<'EOF'
@@ -26,7 +28,7 @@ usage: hack/deploy.sh [options]
   --controller-image <ref>   Override controller Deployment image
   --worker-image <ref>       Override KUBEGENX_WORKER_IMAGE
   --converter-image <ref>    Override KUBEGENX_CONVERTER_IMAGE
-  --tag <ver>                Shorthand: set controller/converter/worker to
+  --tag <ver>                Shorthand: set controller/converter/worker/tools to
                              ${REG}:*-${ver} (REG defaults to quay.io/bharathappali/kube-gen-x)
   --clean-on-start           Wipe datasets/exports on the data volume
 EOF
@@ -75,6 +77,7 @@ while [[ $# -gt 0 ]]; do
       CONTROLLER_IMAGE="${REG}:controller-${TAG}"
       WORKER_IMAGE="${REG}:worker-${TAG}"
       CONVERTER_IMAGE="${REG}:converter-${TAG}"
+      TOOLS_IMAGE="${REG}:tools-${TAG}"
       shift 2
       ;;
     -h|--help)
@@ -103,6 +106,9 @@ fi
 if [[ "$VOLUME" == "s3" && -n "$NODE" ]]; then
   echo "--node is only used with --volume node-local" >&2
   exit 1
+fi
+if [[ -z "$TOOLS_IMAGE" ]]; then
+  TOOLS_IMAGE="${REG}:tools-${VERSION}"
 fi
 
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
@@ -445,7 +451,7 @@ ${NODE_SELECTOR_YAML}
       type: RuntimeDefault
   containers:
     - name: datasets
-      image: quay.io/bharathappali/kube-gen-x:tools-v0.1.0
+      image: ${TOOLS_IMAGE}
       imagePullPolicy: Always
       command: ["/tools", "rm", "/data/datasets"]
       securityContext:
@@ -457,7 +463,7 @@ ${NODE_SELECTOR_YAML}
         - name: data
           mountPath: /data
     - name: exports
-      image: quay.io/bharathappali/kube-gen-x:tools-v0.1.0
+      image: ${TOOLS_IMAGE}
       imagePullPolicy: Always
       command: ["/tools", "rm", "/data/exports"]
       securityContext:
