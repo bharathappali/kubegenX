@@ -297,6 +297,55 @@ curl -sS -G "$BASE/api/v1/datasets/demo/sessions/$SID/results" \
 
 `cpuRequest`, `cpuLimit`, `memoryRequest`, and `memoryLimit` appear when the plan set them. The interval clock is the session start, which is the date chosen at create time. Sample steps stay the indexes already stored in the chunk files.
 
+### ROS CSV export
+
+A serving session can also be downloaded as the ROS-OCP CSVs that the cost operator (`koku-metrics-operator`) writes: same columns, dates, and number format. Windows are always 15 minutes, whatever the session's `interval`.
+
+```bash
+# One row per container instance and window
+curl -fOJ "$BASE/api/v1/datasets/demo/sessions/$SID/ros-csv"
+
+# One row per namespace and window, for one day
+curl -fOJ -G "$BASE/api/v1/datasets/demo/sessions/$SID/ros-csv" \
+  --data-urlencode 'type=namespace' \
+  --data-urlencode 'start=2026-10-05T00:00:00Z' \
+  --data-urlencode 'end=2026-10-06T00:00:00Z'
+
+# Both types with manifest.json, as the operator uploads them
+curl -fOJ "$BASE/api/v1/datasets/demo/sessions/$SID/ros-csv?package=targz"
+
+scripts/kubegenx ros-csv --dataset demo --session "$SID" --type namespace --out namespace.csv
+```
+
+| Parameter | Meaning |
+|---|---|
+| `type` | `container` (default) or `namespace`. |
+| `start`, `end` | RFC3339, inside the session window. Omit them to take the whole window. Only windows that fit completely in the range are written. |
+| `namespace` | Limits the rows. Repeat it or separate names with commas. |
+| `workload` | Limits container rows to workloads of that name. `400` with `type=namespace`. |
+| `granularity` | `pod` (default) is what the operator writes. `workload` merges the replicas of a container: `pod` and `node` are empty, `_avg` is the mean over pods, `_sum` adds the pods up. The operator has no such report. |
+| `package` | `none` (default) or `targz`. The archive always holds both types; `workload` and `granularity` then apply to its container file. |
+| `cluster_id` | `cluster_id` in `manifest.json`. Only with `package=targz`. The default is the dataset's cluster name. |
+| `preview` | `true` returns the first rows as JSON. `limit` sets how many, 50 by default and 200 at most. |
+
+| Result | `Content-Type` | File name |
+|---|---|---|
+| Range within one month | `text/csv; charset=utf-8` | `ros-openshift-container-202610.csv` |
+| Range over several months | `application/zip` | `ros-openshift-container-202612-202701.zip`, one CSV per month |
+| `package=targz` | `application/gzip` | `<timestamp>-cost-mgmt.tar.gz` with `ros-openshift-container-202610.0.csv`, `ros-openshift-namespace-202610.1.csv`, `manifest.json` |
+| `preview=true` | `application/json` | `{"type","header","rows","totalRows","truncated","files"}` |
+
+`GET .../ros-csv/files` takes the same parameters and returns the file names, row counts, and window without reading samples:
+
+```json
+{"type":"container","package":"none","files":[{"name":"ros-openshift-container-202610.csv","rows":3456}],
+ "start":"2026-10-05T00:00:00Z","end":"2026-10-06T00:00:00Z","windows":96}
+```
+
+`404` means an unknown session, namespace, or workload. `409` means the session is not serving, or the dataset's Parquet was deleted. `400` covers bad parameters and a dataset step that does not divide 15 minutes.
+
+The file is streamed one 6-hour chunk at a time and has no `Content-Length`. If reading fails after the first bytes, the controller breaks the connection. `curl` and `scripts/kubegenx` then exit non-zero, and the CLI removes the partial file.
+
 The controller deletes a `generic` export 24 hours after `createdAt`. `createdAt` on `GET /api/v1/exports/$SID` is Unix seconds, so the session disappears at `createdAt + 86400`.
 
 ## Other calls

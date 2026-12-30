@@ -53,6 +53,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/datasets/{ds}/sessions/{id}/namespaces", a.sessionNamespaces)
 	mux.HandleFunc("GET /api/v1/datasets/{ds}/sessions/{id}/namespaces/{ns}/workloads", a.sessionWorkloads)
 	mux.HandleFunc("GET /api/v1/datasets/{ds}/sessions/{id}/results", a.sessionResults)
+	mux.HandleFunc("GET /api/v1/datasets/{ds}/sessions/{id}/ros-csv", a.sessionROSCSV)
+	mux.HandleFunc("GET /api/v1/datasets/{ds}/sessions/{id}/ros-csv/files", a.sessionROSFiles)
 	mux.HandleFunc("GET /api/v1/ws", a.ws)
 	mux.Handle("/", a.ui())
 	return mux

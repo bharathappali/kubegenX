@@ -104,6 +104,15 @@ https://<controller>/api/v1/datasets/<dataset>/sessions/<id>/namespaces/<namespa
 
 The card lists the first three namespace workload URLs. The session is deleted 24 hours after it was created. The card prints that time in UTC. Deleting one session leaves the others and the dataset.
 
+**ROS CSV export** sits under the URLs of a serving session. It downloads the container or namespace CSV in the cost operator's ROS format. Windows are 15 minutes, whatever the session interval.
+
+- **Type** is Container or Namespace.
+- **Start (UTC)** and **End (UTC)** begin as the session window and can be narrowed. These two fields are UTC.
+- **Namespace** limits the rows. **Workload** and **Granularity** apply to Container, and Workload needs a namespace first.
+- **Package as tar.gz with manifest.json** builds the operator's upload with both types.
+- **Preview** shows the first 50 rows and the total. **Download CSV** checks the request first, so a refusal shows on the card.
+- The URL under the buttons is the same download, for `curl`.
+
 ## Storage
 
 Storage shows `kubegenx-data`: bytes used, the capacity, and each dataset’s phase, bytes on disk, and bytes reserved for the plan. The volume stays empty until a dataset is created.

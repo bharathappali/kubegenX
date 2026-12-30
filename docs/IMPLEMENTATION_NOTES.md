@@ -35,8 +35,43 @@ The old `/api/v1/datasets/{ds}/exporters/kruize/sessions` routes are gone. A ses
 - `GET /api/v1/datasets/{ds}/sessions/{id}/namespaces`
 - `GET /api/v1/datasets/{ds}/sessions/{id}/namespaces/{ns}/workloads`
 - `GET /api/v1/datasets/{ds}/sessions/{id}/results`
+- `GET /api/v1/datasets/{ds}/sessions/{id}/ros-csv` and `.../ros-csv/files` (see ROS CSV export below)
 
 `DELETE /api/v1/datasets/{ds}/parquet` still returns `409` `KruizeSessionsDependOnParquet` while a live session needs the samples. The guard now treats a `generic` export that still exists and is inside its 24-hour life as that live session. The legacy `sessions` table is unchanged and is still consulted.
+
+## ROS CSV export
+
+`GET /api/v1/datasets/{ds}/sessions/{id}/ros-csv` writes the `ros-openshift-container-` and `ros-openshift-namespace-` reports of `koku-metrics-operator` v4.5.1-downstream (`62abdab`). The code is `internal/roscsv` and `internal/app/http_roscsv.go`. `internal/roscsv/testdata` holds the operator's own headers and a few of its rows.
+
+Format:
+
+- Windows sit on the dataset grid, counted from the session start. `interval_start` is one second after the window opens and `interval_end` is its close, as the operator writes them. A session that starts off the quarter hour keeps its own grid. A window that does not fit completely in the range or in the data is dropped.
+- A row belongs to the month its window starts in. A range over several months is a zip with one CSV per month, since one CSV cannot hold two report periods.
+- Numbers have six decimals. A request or limit that is not set is empty, and so are the accelerator columns of a container without a GPU.
+- A container or namespace with no samples in a window has no row there, so `totalRows` and the `rows` of `/files` are upper bounds. A planned CPU or memory file that is missing is an error, not a gap.
+
+Values:
+
+- `resource_id` is empty. The plan has no provider id, and ROS does not read the column.
+- The plan has no ResourceQuota. The namespace request and limit columns are the sum of the container requests and limits, as in the aggregated Thanos export.
+- Pods are static in the plan, so running and total pods are equal and constant.
+- CPU usage and throttle are per-step rates in cores, reset when `life_seq` changes, as in `/results`. The first step of the dataset has no predecessor and counts from zero.
+- Throttle avg, min, and max are taken over the steps of the window. The operator runs a single 15-minute `rate` per container, so its three values are equal. The avg is the comparable one.
+- Throttle is `0.000000` for a container without a CPU limit. In the operator's sample it is empty there.
+- `accelerator_frame_buffer_usage_*` is in bytes, as the operator's field description says. Its query exports the DCGM gauge unscaled, which is MiB. ROS does not read the column.
+- `granularity=workload` is ours. The operator has no such report. `pod` and `node` are empty in it.
+
+Archive:
+
+- `package=targz` names files the way the operator uploads them, with one running index over all files: container months first, then namespace months, then `manifest.json`. `version` is `kubegenx-` plus the tag of the converter image, which is released with the controller.
+- A tar entry needs its size up front, so each CSV goes to `/scratch` first and is removed after the response. Empty gzip blocks are sent meanwhile to keep the route open.
+
+Limits:
+
+- Nothing is sent until the first 6-hour chunk has been read. On a very large dataset over Mountpoint that could pass the 180 s route timeout. Narrowing `namespace` helps, because row groups without matching containers are skipped. The route is unchanged.
+- An error after the first bytes can only break the connection. The controller log has the reason.
+- Cost-management reports (`cm-openshift-*`) are not produced, and the manifest's `files` is empty.
+- The checks are in `hack/check-ros-csv.py`, which `hack/e2e.sh` runs against the generic session.
 
 ## Dev-fixes v1
 

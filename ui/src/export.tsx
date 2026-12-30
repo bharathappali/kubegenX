@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Group, Modal, NumberInput, Progress, SegmentedControl, Select, Stack, Text, TextInput } from "@mantine/core";
 import { api, type ExportItem, type Layout } from "./api";
+import { CopyLine } from "./copyline";
 import { EffortField } from "./effort";
 import { Icon, IconButton } from "./icons";
+import { RosCsvExport } from "./roscsv";
 import { elapsedSeconds, formatDuration } from "./time";
 
 const NOTE_MS = 6000;
@@ -143,30 +145,6 @@ function TimedNote({ message, onClose }: { message: string; onClose: () => void 
   );
 }
 
-function CopyLine({ label, value }: { label: string; value: string }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setDone(true);
-      window.setTimeout(() => setDone(false), 1200);
-    } catch {
-      setDone(false);
-    }
-  };
-  return (
-    <div className="copy-line">
-      <span className="copy-label">{label}</span>
-      <div className="copy-row">
-        <span className="copy-value">{value}</span>
-        <button type="button" className="icon-btn" aria-label={done ? "Copied" : `Copy ${label}`} title={done ? "Copied" : "Copy"} onClick={() => void copy()}>
-          {done ? "✓" : <Icon name="copy" />}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function SessionCard({ dataset, row, start, end, onServe, onDelete }: {
   dataset: string;
   row: ExportItem;
@@ -208,6 +186,7 @@ function SessionCard({ dataset, row, start, end, onServe, onDelete }: {
           {namespaces.slice(0, 3).map((ns) => (
             <CopyLine key={ns} label={`Workloads · ${ns}`} value={`${base}/namespaces/${encodeURIComponent(ns)}/workloads`} />
           ))}
+          {start && end ? <RosCsvExport base={base} start={start} end={end} /> : null}
         </>
       ) : <p>URLs are ready once this session is serving.</p>}
     </article>

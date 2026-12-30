@@ -301,6 +301,12 @@ table.data tr:focus-within .row-delete { opacity: 1; }
 }
 .sample-queries { margin-top: 8px; }
 .session-card { border-top: 1px solid var(--hairline); padding-top: 8px; margin-top: 4px; }
+.ros-csv { border-top: 1px solid var(--hairline); padding-top: 10px; margin-top: 10px; }
+.export-rail .ros-error { margin: 0; color: var(--pink); word-break: break-word; }
+.ros-preview { max-height: 60vh; overflow: auto; margin-top: 10px; }
+.ros-preview table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.ros-preview th, .ros-preview td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--hairline); }
+.ros-preview th { font-weight: 700; }
 .icon-btn {
   width: 34px; height: 34px; border-radius: var(--r-pill);
   border: 1px solid var(--glass-border); background: var(--glass-soft);

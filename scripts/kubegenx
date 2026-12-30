@@ -14,6 +14,7 @@ it to the next subcommand.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import random
@@ -22,6 +23,7 @@ import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BAR_WIDTH = 40
@@ -350,6 +352,15 @@ def _epoch_time(args: argparse.Namespace, dataset: str) -> str:
     return str(epoch)
 
 
+def serve_export(args: argparse.Namespace, name: str) -> dict:
+    try:
+        request(args, "POST", f"/api/v1/exports/{name}/serve", {})
+    except APIError as err:
+        if err.status != 409:
+            raise
+    return poll(args, name, f"/api/v1/exports/{name}", {"Serving"}, {"Failed"})
+
+
 def cmd_export(args: argparse.Namespace) -> None:
     dataset = check_name(args.dataset)
     when = args.time or _epoch_time(args, dataset)
@@ -366,12 +377,7 @@ def cmd_export(args: argparse.Namespace) -> None:
     if args.no_serve:
         emit(created)
         return
-    try:
-        request(args, "POST", f"/api/v1/exports/{name}/serve", {})
-    except APIError as err:
-        if err.status != 409:
-            raise
-    doc = poll(args, name, f"/api/v1/exports/{name}", {"Serving"}, {"Failed"})
+    doc = serve_export(args, name)
     url = str(doc.get("url") or "")
     if url:
         try:
@@ -381,6 +387,78 @@ def cmd_export(args: argparse.Namespace) -> None:
         except ValueError:
             doc["origin"] = ""
     emit(doc)
+
+
+def cmd_ros_csv(args: argparse.Namespace) -> None:
+    dataset = check_name(args.dataset)
+    session = args.session
+    if not session:
+        created = request(args, "POST", "/api/v1/exports", {
+            "dataset": dataset, "type": "generic", "anchor": "start",
+            "time": _epoch_time(args, dataset), "interval": "15m",
+        })
+        session = created.get("sessionId") or created.get("name")
+        if not session:
+            die("the controller did not return a session id")
+        serve_export(args, session)
+        print(f"session {session}", file=sys.stderr)
+    query = [("type", args.type)]
+    for key in ("start", "end", "workload", "granularity", "package", "cluster_id"):
+        if getattr(args, key):
+            query.append((key, getattr(args, key)))
+    query += [("namespace", ns) for ns in args.namespace]
+    quote = urllib.parse.quote
+    path = f"/api/v1/datasets/{quote(dataset, safe='')}/sessions/{quote(session, safe='')}/ros-csv?{urllib.parse.urlencode(query)}"
+    download(args, path, args.out)
+
+
+def download(args: argparse.Namespace, path: str, out: str | None) -> None:
+    """Stream a file to out. A failed download leaves nothing behind."""
+    url = base_url(args) + path
+    part = None
+    try:
+        with urllib.request.urlopen(url, timeout=args.timeout, context=ssl_context(args)) as resp:
+            if out == "-":
+                size = copy_body(resp, sys.stdout.buffer)
+                sys.stdout.buffer.flush()
+                target = "stdout"
+            else:
+                target = out or os.path.basename(resp.headers.get_filename() or "") or "ros-csv.csv"
+                part = target + ".part"
+                with open(part, "wb") as f:
+                    size = copy_body(resp, f)
+                os.replace(part, target)
+                part = None
+        print(f"wrote {size} bytes to {target}", file=sys.stderr)
+    except urllib.error.HTTPError as err:
+        raise APIError(err.code, _error_message(err.read(), err.reason)) from None
+    except urllib.error.URLError as err:
+        raise APIError(0, f"cannot reach {url}: {err.reason}") from None
+    except http.client.HTTPException:
+        raise APIError(0, "the download broke off, so the file is incomplete; see the controller log") from None
+    except OSError as err:
+        raise APIError(0, f"download failed: {err}") from None
+    finally:
+        if part and os.path.exists(part):
+            os.remove(part)
+
+
+def copy_body(resp, dest) -> int:
+    size = 0
+    tty = sys.stderr.isatty()
+    shown = time.monotonic()
+    while True:
+        block = resp.read(1 << 16)
+        if not block:
+            break
+        dest.write(block)
+        size += len(block)
+        if tty and time.monotonic() - shown >= 0.5:
+            shown = time.monotonic()
+            print(f"\r{size / 1e6:.1f} MB", end="", file=sys.stderr, flush=True)
+    if tty:
+        print("\r", end="", file=sys.stderr)
+    return size
 
 
 def cmd_exports(args: argparse.Namespace) -> None:
@@ -477,6 +555,29 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--effort", choices=EFFORTS, default="xhigh", help="conversion effort (default: xhigh)")
     export.add_argument("--no-serve", action="store_true", help="store the window and return without serving")
     export.set_defaults(func=cmd_export)
+
+    ros = sub.add_parser(
+        "ros-csv",
+        help="download the cost-operator ROS CSVs of an aggregation API session",
+        description="Download the ROS-OCP container or namespace CSV of a serving aggregation API session, "
+        "in the cost operator's format. Windows are always 15 minutes. A range over several months "
+        "comes back as a zip with one CSV per month.",
+    )
+    add_http_flags(ros)
+    ros.add_argument("--dataset", required=True, help="dataset name")
+    which = ros.add_mutually_exclusive_group(required=True)
+    which.add_argument("--session", help="id of a serving generic session")
+    which.add_argument("--create", action="store_true", help="create and serve a 15m session over the dataset first")
+    ros.add_argument("--type", choices=("container", "namespace"), default="container", help="report type (default: container)")
+    ros.add_argument("--start", help="RFC3339 start inside the session window (default: the session start)")
+    ros.add_argument("--end", help="RFC3339 end inside the session window (default: the session end)")
+    ros.add_argument("--namespace", action="append", default=[], help="only this namespace; repeat for more")
+    ros.add_argument("--workload", help="only this workload, container type only")
+    ros.add_argument("--granularity", choices=("pod", "workload"), help="one row per pod, as the operator writes, or per workload (default: pod)")
+    ros.add_argument("--package", choices=("none", "targz"), help="targz packs both types with manifest.json, as the operator uploads them")
+    ros.add_argument("--cluster-id", dest="cluster_id", help="cluster_id in manifest.json, with --package targz (default: the dataset's cluster name)")
+    ros.add_argument("--out", help="output file, or - for stdout (default: the file name the controller gives)")
+    ros.set_defaults(func=cmd_ros_csv)
 
     exports = sub.add_parser("exports", help="list exports")
     add_http_flags(exports)

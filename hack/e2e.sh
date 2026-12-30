@@ -256,6 +256,10 @@ open("/tmp/kubegenx-session.txt", "w").write(sid + "\n" + ns + "\n" + wl + "\n")
 print("generic ok", sid, ns, wl, "items", len(items))
 PY
 
+ROS_TMP="$(mktemp -d)"
+trap 'rm -rf "$ROS_TMP"' EXIT
+python3 "$(dirname "$0")/check-ros-csv.py" "$BASE" /tmp/kubegenx-session.txt "$ROS_TMP"
+
 python3 - "$BASE" <<'PY'
 import json, ssl, sys, urllib.error, urllib.request
 base = sys.argv[1]
